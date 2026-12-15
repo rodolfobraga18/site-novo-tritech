@@ -6,9 +6,8 @@ interface XRayCursorHUDProps {
 }
 
 /**
- * Edolus-inspired Floating Cursor Reticle & X-Ray Diagnostic Scanner HUD.
- * Automatically flips tooltip left when cursor approaches the right half of the screen,
- * and hides cleanly when interacting with foreground UI cards/controls.
+ * Zero-jank GPU-composited Cursor Reticle & X-Ray Diagnostic Scanner HUD.
+ * Avoids backdrop-blur & expensive shadows on the moving cursor layer for locked 60fps tracking.
  */
 export const XRayCursorHUD: React.FC<XRayCursorHUDProps> = ({ telemetry }) => {
   const {
@@ -23,7 +22,7 @@ export const XRayCursorHUD: React.FC<XRayCursorHUDProps> = ({ telemetry }) => {
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none fixed top-0 left-0 z-30 hidden md:block will-change-transform transition-opacity duration-200 ${
+      className={`pointer-events-none fixed top-0 left-0 z-30 hidden md:block will-change-transform transition-opacity duration-150 ${
         overForegroundUI ? 'opacity-0' : 'opacity-100'
       }`}
       style={{
@@ -31,28 +30,25 @@ export const XRayCursorHUD: React.FC<XRayCursorHUDProps> = ({ telemetry }) => {
           'translate3d(calc(var(--cursor-x) - 50%), calc(var(--cursor-y) - 50%), 0)',
       }}
     >
-      {/* Scanner Ring encircling the WebGL X-Ray Portal */}
       <div
-        className={`relative flex items-center justify-center rounded-full transition-all duration-300 ease-out ${
+        className={`relative flex items-center justify-center rounded-full transition-[width,height,border-color] duration-200 ease-out ${
           active
-            ? 'h-52 w-52 border border-[#D8F29D]/55 bg-[#D8F29D]/[0.02] shadow-[0_0_40px_rgba(216,242,157,0.14)]'
-            : 'h-7 w-7 border border-white/30 bg-white/[0.03]'
+            ? 'h-52 w-52 border border-[#D8F29D]/60'
+            : 'h-7 w-7 border border-white/30'
         }`}
       >
-        {/* Center Crosshair */}
         <span
-          className={`font-mono-tech text-[10px] leading-none transition-opacity duration-200 ${
+          className={`font-mono-tech text-[10px] leading-none ${
             active ? 'text-[#D8F29D]/80' : 'text-white/70'
           }`}
         >
           +
         </span>
 
-        {/* Rotating SVG Technical Ticks when X-Ray is active */}
         {active ? (
           <svg
             viewBox="0 0 200 200"
-            className="absolute inset-0 h-full w-full animate-[spin_18s_linear_infinite] opacity-75"
+            className="absolute inset-0 h-full w-full animate-[spin_20s_linear_infinite] opacity-75"
           >
             <circle
               cx="100"
@@ -75,9 +71,8 @@ export const XRayCursorHUD: React.FC<XRayCursorHUDProps> = ({ telemetry }) => {
           </svg>
         ) : null}
 
-        {/* Smart-Flipping Floating Telemetry Tag next to Cursor */}
         <div
-          className={`absolute whitespace-nowrap transition-all duration-200 ${
+          className={`absolute whitespace-nowrap transition-opacity duration-150 ${
             flipTooltipLeft ? 'right-full mr-4' : 'left-full ml-4'
           } ${
             active
@@ -88,9 +83,9 @@ export const XRayCursorHUD: React.FC<XRayCursorHUDProps> = ({ telemetry }) => {
           }`}
         >
           {active ? (
-            <div className="rounded border border-[#D8F29D]/40 bg-[#050706]/90 px-3 py-1.5 backdrop-blur-md shadow-2xl">
+            <div className="rounded border border-[#D8F29D]/45 bg-[#050706]/92 px-3 py-1.5">
               <div className="flex items-center gap-2 font-mono-tech text-[9px] tracking-[0.22em] text-[#D8F29D] uppercase">
-                <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#D8F29D] animate-ping" />
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#D8F29D]" />
                 <span>X-RAY // INTERNAL VIEW</span>
               </div>
               <div className="mt-0.5 font-mono-tech text-[10px] font-semibold tracking-[0.12em] text-[#F4F7F2]">
@@ -101,7 +96,7 @@ export const XRayCursorHUD: React.FC<XRayCursorHUDProps> = ({ telemetry }) => {
               </div>
             </div>
           ) : (
-            <div className="rounded-full border border-white/15 bg-[#050706]/80 px-3 py-1 font-mono-tech text-[9px] tracking-[0.2em] text-[#DCEFA8] uppercase backdrop-blur-sm">
+            <div className="rounded-full border border-white/15 bg-[#050706]/88 px-3 py-1 font-mono-tech text-[9px] tracking-[0.2em] text-[#DCEFA8] uppercase">
               ROLE PARA EXPLORAR ↓ · PASSE NO NOTEBOOK
             </div>
           )}

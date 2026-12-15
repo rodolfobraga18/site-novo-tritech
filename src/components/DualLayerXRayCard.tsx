@@ -25,47 +25,52 @@ export interface ShowcaseCardData {
 }
 
 /**
- * Interactive Dual-Layer Card with its own localized Cursor X-Ray Cutaway Lens:
- * Moving the mouse over the card peels away the visual product UI to expose
- * the internal TriTech code, API architecture, or hardware schematic underneath!
+ * Interactive Dual-Layer Card with zero-rerender CSS-variable Cursor X-Ray Lens.
  */
 export const DualLayerXRayCard: React.FC<{ data: ShowcaseCardData }> = ({ data }) => {
   const previewRef = useRef<HTMLDivElement>(null);
-  const [lens, setLens] = useState({ x: 160, y: 100, active: false });
+  const [active, setActive] = useState(false);
 
-  const handleMove = (e: React.PointerEvent<HTMLDivElement>) => {
+  const updateLensCoords = (e: React.PointerEvent<HTMLDivElement>) => {
     const el = previewRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    setLens({
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
-      active: true,
-    });
+    el.style.setProperty('--lens-x', `${e.clientX - rect.left}px`);
+    el.style.setProperty('--lens-y', `${e.clientY - rect.top}px`);
   };
 
   return (
-    <article className="glass-obsidian group relative flex flex-col justify-between rounded-2xl p-6 transition-all duration-300 hover:border-[#D8F29D]/35">
-      {/* Top Meta Row */}
+    <article className="glass-obsidian group relative flex flex-col justify-between rounded-2xl p-6 transition-colors duration-200 hover:border-[#D8F29D]/35">
       <div>
         <div className="flex items-center justify-between font-mono-tech text-[11px] tracking-[0.2em] text-white/50 uppercase">
-          <span>{data.index} // {data.category}</span>
+          <span>
+            {data.index} // {data.category}
+          </span>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D8F29D]/25 bg-[#D8F29D]/10 px-2.5 py-0.5 text-[9px] text-[#D8F29D]">
             <ScanEye className="h-3 w-3" />
             RAIO-X INTERATIVO
           </span>
         </div>
 
-        {/* Interactive Dual-Layer X-Ray Viewport inside the Card */}
+        {/* Interactive Dual-Layer X-Ray Viewport (0 React re-renders during pointermove!) */}
         <div
           ref={previewRef}
-          onPointerMove={handleMove}
-          onPointerEnter={handleMove}
-          onPointerLeave={() => setLens((prev) => ({ ...prev, active: false }))}
+          onPointerEnter={(e) => {
+            updateLensCoords(e);
+            setActive(true);
+          }}
+          onPointerMove={updateLensCoords}
+          onPointerLeave={() => setActive(false)}
           className="relative mt-4 h-52 w-full cursor-crosshair overflow-hidden rounded-xl border border-white/10 bg-[#070B09] select-none"
+          style={
+            {
+              '--lens-x': '160px',
+              '--lens-y': '100px',
+            } as React.CSSProperties
+          }
         >
           {/* LAYER A: Outer Finished Product Surface */}
-          <div className="absolute inset-0 flex flex-col justify-between p-5 bg-gradient-to-br from-[#0F1512] via-[#090D0B] to-[#050706]">
+          <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-br from-[#0F1512] via-[#090D0B] to-[#050706] p-5">
             <div className="flex items-center justify-between">
               <span
                 className="rounded px-2 py-0.5 font-mono-tech text-[9px] font-semibold tracking-[0.18em] text-[#050706] uppercase"
@@ -94,7 +99,7 @@ export const DualLayerXRayCard: React.FC<{ data: ShowcaseCardData }> = ({ data }
               {data.outerVisual.uiLines.map((item, idx) => (
                 <div
                   key={idx}
-                  className="rounded border border-white/10 bg-white/[0.03] px-2.5 py-1.5 font-mono-tech text-[9px] text-white/70 truncate"
+                  className="truncate rounded border border-white/10 bg-white/[0.03] px-2.5 py-1.5 font-mono-tech text-[9px] text-white/70"
                 >
                   {item}
                 </div>
@@ -102,17 +107,17 @@ export const DualLayerXRayCard: React.FC<{ data: ShowcaseCardData }> = ({ data }
             </div>
           </div>
 
-          {/* LAYER B: Internal Engineering Layer revealed inside Cursor X-Ray Circle! */}
+          {/* LAYER B: Internal Engineering Layer revealed inside Cursor X-Ray Circle */}
           <div
-            className="pointer-events-none absolute inset-0 flex flex-col justify-between bg-[#030908] p-4 transition-opacity duration-200"
+            className="pointer-events-none absolute inset-0 flex flex-col justify-between bg-[#030908] p-4 transition-opacity duration-150"
             style={{
-              opacity: lens.active ? 1 : 0,
+              opacity: active ? 1 : 0,
               backgroundImage:
                 'radial-gradient(rgba(94, 234, 212, 0.16) 1px, transparent 0)',
               backgroundSize: '14px 14px',
-              clipPath: lens.active
-                ? `circle(92px at ${lens.x}px ${lens.y}px)`
-                : `circle(0px at ${lens.x}px ${lens.y}px)`,
+              clipPath: active
+                ? 'circle(92px at var(--lens-x) var(--lens-y))'
+                : 'circle(0px at var(--lens-x) var(--lens-y))',
             }}
           >
             <div className="flex items-center justify-between border-b border-[#5EEAD4]/25 pb-1.5 font-mono-tech text-[9px] tracking-[0.18em] text-[#5EEAD4] uppercase">
@@ -131,7 +136,7 @@ export const DualLayerXRayCard: React.FC<{ data: ShowcaseCardData }> = ({ data }
               ))}
             </div>
 
-            <div className="rounded border border-[#5EEAD4]/25 bg-black/70 p-2 font-mono-tech text-[10px] leading-relaxed text-[#5EEAD4]">
+            <div className="rounded border border-[#5EEAD4]/25 bg-black/75 p-2 font-mono-tech text-[10px] leading-relaxed text-[#5EEAD4]">
               {data.innerXRay.codeSnippet.map((line, idx) => (
                 <div key={idx} className="truncate">
                   {line}
@@ -140,20 +145,22 @@ export const DualLayerXRayCard: React.FC<{ data: ShowcaseCardData }> = ({ data }
             </div>
           </div>
 
-          {/* Glowing Laser Ring around Card X-Ray Portal */}
-          {lens.active ? (
+          {/* Laser Ring around Card X-Ray Portal */}
+          {active ? (
             <div
-              className="pointer-events-none absolute h-[184px] w-[184px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#D8F29D]/80 shadow-[0_0_24px_rgba(216,242,157,0.35),inset_0_0_18px_rgba(94,234,212,0.25)]"
-              style={{ left: lens.x, top: lens.y }}
+              className="pointer-events-none absolute top-0 left-0 h-[184px] w-[184px] rounded-full border border-[#D8F29D]/80 will-change-transform"
+              style={{
+                transform:
+                  'translate3d(calc(var(--lens-x) - 50%), calc(var(--lens-y) - 50%), 0)',
+              }}
             />
           ) : (
-            <div className="pointer-events-none absolute right-3 bottom-2.5 rounded bg-black/60 px-2 py-0.5 font-mono-tech text-[9px] tracking-[0.16em] text-[#D8F29D]/80 uppercase backdrop-blur-sm">
+            <div className="pointer-events-none absolute right-3 bottom-2.5 rounded bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] tracking-[0.16em] text-[#D8F29D]/85 uppercase">
               PASSE O MOUSE PARA VER POR DENTRO
             </div>
           )}
         </div>
 
-        {/* Title & Editorial Copy */}
         <h3 className="mt-5 font-display text-xl font-bold tracking-tight text-[#F4F7F2]">
           {data.title}{' '}
           <span className="font-serif-editorial font-normal italic text-2xl text-[#D8F29D]">
@@ -163,7 +170,6 @@ export const DualLayerXRayCard: React.FC<{ data: ShowcaseCardData }> = ({ data }
         <p className="mt-2 text-sm leading-relaxed text-white/65">{data.summary}</p>
       </div>
 
-      {/* Metrics & Action */}
       <div className="mt-6 border-t border-white/10 pt-4">
         <div className="grid grid-cols-2 gap-3">
           {data.metrics.map((m, idx) => (
@@ -181,7 +187,7 @@ export const DualLayerXRayCard: React.FC<{ data: ShowcaseCardData }> = ({ data }
         <button
           type="button"
           onClick={data.onSelectScope}
-          className="mt-4 flex w-full items-center justify-between rounded-lg border border-white/12 bg-white/[0.04] px-4 py-2.5 font-mono-tech text-[11px] tracking-[0.18em] text-[#F4F7F2] uppercase transition-all hover:border-[#D8F29D]/50 hover:bg-[#D8F29D] hover:text-[#050706]"
+          className="mt-4 flex w-full items-center justify-between rounded-lg border border-white/12 bg-white/[0.04] px-4 py-2.5 font-mono-tech text-[11px] tracking-[0.18em] text-[#F4F7F2] uppercase transition-colors hover:border-[#D8F29D]/50 hover:bg-[#D8F29D] hover:text-[#050706]"
         >
           <span>CONFIGURAR ESTE ESCOPO</span>
           <ArrowUpRight className="h-4 w-4" />

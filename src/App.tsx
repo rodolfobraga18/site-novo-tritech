@@ -66,19 +66,28 @@ export const App: React.FC = () => {
     engineRef.current = engine;
 
     const lenis = new Lenis({
-      duration: 1.25,
+      lerp: 0.1,
       smoothWheel: true,
-      wheelMultiplier: 0.95,
+      wheelMultiplier: 1.0,
     });
     lenisRef.current = lenis;
 
-    lenis.on('scroll', () => {
-      ScrollTrigger.update();
-      const maxScroll = Math.max(
+    // Cache maxScroll to prevent forced DOM layout reflow on every scroll tick
+    let cachedMaxScroll = Math.max(
+      1,
+      document.documentElement.scrollHeight - window.innerHeight
+    );
+    const updateMaxScroll = () => {
+      cachedMaxScroll = Math.max(
         1,
         document.documentElement.scrollHeight - window.innerHeight
       );
-      engine.setScrollProgress(window.scrollY / maxScroll);
+    };
+    window.addEventListener('resize', updateMaxScroll, { passive: true });
+
+    lenis.on('scroll', ({ scroll }: { scroll: number }) => {
+      ScrollTrigger.update();
+      engine.setScrollProgress(scroll / cachedMaxScroll);
     });
 
     const onGsapTick = (time: number) => {
@@ -87,37 +96,29 @@ export const App: React.FC = () => {
     gsap.ticker.add(onGsapTick);
     gsap.ticker.lagSmoothing(0);
 
-    // Subtle GSAP reveal animations on each scroll stage panel
+    // Lightweight GPU-composited section reveals (avoids continuous scrub style thrash)
     const panels = gsap.utils.toArray<HTMLElement>('[data-scroll-panel]');
     panels.forEach((panel) => {
       gsap.fromTo(
         panel,
-        { opacity: 0.15, y: 42 },
+        { opacity: 0, y: 28 },
         {
           opacity: 1,
           y: 0,
-          ease: 'power2.out',
+          duration: 0.65,
+          ease: 'power3.out',
+          force3D: true,
           scrollTrigger: {
             trigger: panel,
-            start: 'top 82%',
-            end: 'top 38%',
-            scrub: true,
+            start: 'top 80%',
+            toggleActions: 'play none none reverse',
           },
         }
       );
     });
 
-    const handleNativeScrollFallback = () => {
-      const maxScroll = Math.max(
-        1,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
-      engine.setScrollProgress(window.scrollY / maxScroll);
-    };
-    window.addEventListener('scroll', handleNativeScrollFallback, { passive: true });
-
     return () => {
-      window.removeEventListener('scroll', handleNativeScrollFallback);
+      window.removeEventListener('resize', updateMaxScroll);
       gsap.ticker.remove(onGsapTick);
       ScrollTrigger.getAll().forEach((t) => t.kill());
       lenis.destroy();
@@ -273,7 +274,7 @@ export const App: React.FC = () => {
       {/* Persistent Minimal Edolus-Inspired Top Tactical Bar */}
       <header
         data-ui-interactive
-        className="fixed top-0 right-0 left-0 z-40 border-b border-white/[0.06] bg-[#050706]/55 backdrop-blur-md"
+        className="fixed top-0 right-0 left-0 z-40 border-b border-white/[0.06] bg-[#050706]/84 backdrop-blur-[4px]"
       >
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
           {/* Brand Logo */}
@@ -392,8 +393,8 @@ export const App: React.FC = () => {
         >
           {/* Top-Left Subtle Eyebrow (leaves center completely open for the 3D Notebook!) */}
           <div className="mx-auto flex w-full max-w-7xl items-start justify-between">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#D8F29D]/25 bg-[#050706]/75 px-3.5 py-1 font-mono-tech text-[10px] tracking-[0.2em] text-[#DCEFA8] uppercase backdrop-blur-md">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#D8F29D] animate-pulse" />
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#D8F29D]/25 bg-[#050706]/88 px-3.5 py-1 font-mono-tech text-[10px] tracking-[0.2em] text-[#DCEFA8] uppercase">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#D8F29D]" />
               <span>PASSE O MOUSE NO NOTEBOOK PARA VER POR DENTRO</span>
             </div>
 
@@ -410,7 +411,7 @@ export const App: React.FC = () => {
           <div className="mx-auto flex w-full max-w-7xl flex-col items-start justify-between gap-4 lg:flex-row lg:items-end">
             <div
               data-ui-interactive
-              className="pointer-events-auto max-w-xl rounded-xl border border-white/10 bg-[#050706]/76 px-4 py-3.5 backdrop-blur-md sm:px-5 sm:py-4"
+              className="pointer-events-auto max-w-xl rounded-xl border border-white/10 bg-[#050706]/88 px-4 py-3.5 sm:px-5 sm:py-4"
             >
               <div className="font-mono-tech text-[9px] tracking-[0.24em] text-[#D8F29D] uppercase">
                 // TRITECH DEVS · ARQUITETURA COMPLETA
@@ -443,7 +444,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => scrollToSection('software')}
-                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#050706]/80 px-4 py-3 font-mono-tech text-[11px] tracking-[0.16em] text-[#F4F7F2] uppercase backdrop-blur-md transition-colors hover:border-[#D8F29D]/50 hover:text-[#D8F29D]"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/15 bg-[#050706]/88 px-4 py-3 font-mono-tech text-[11px] tracking-[0.16em] text-[#F4F7F2] uppercase transition-colors hover:border-[#D8F29D]/50 hover:text-[#D8F29D]"
               >
                 <span>MERGULHAR</span>
                 <ArrowDown className="h-3.5 w-3.5 animate-bounce" />

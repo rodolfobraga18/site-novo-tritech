@@ -61,20 +61,25 @@ export function applyOuterXRayShader<T extends THREE.Material>(
         float aspect = uDrawingBufferSize.x / max(uDrawingBufferSize.y, 1.0);
         delta.x *= aspect;
 
-        float angle = atan(delta.y, delta.x);
-        float ripple = sin(angle * 10.0 + uTime * 3.4) * 0.002 + cos(angle * 6.0 - uTime * 2.2) * 0.0016;
-        float dist = length(delta) + ripple;
         float activeR = uXRayRadius * uXRayStrength;
-
-        if (dist < activeR) {
-          discard;
-        }
-
         float rimWidth = 0.015 * uXRayStrength;
-        if (dist < activeR + rimWidth) {
-          float t = 1.0 - smoothstep(activeR, activeR + rimWidth, dist);
-          float coreLine = smoothstep(activeR + rimWidth * 0.35, activeR, dist);
-          gl_FragColor.rgb += uRimColor * (t * 0.75 + coreLine * 1.45);
+        float bound = activeR + rimWidth + 0.006;
+
+        // Fast AABB early-exit: skips atan/sin/cos/sqrt for >90% of screen pixels!
+        if (abs(delta.x) < bound && abs(delta.y) < bound) {
+          float angle = atan(delta.y, delta.x);
+          float ripple = sin(angle * 10.0 + uTime * 3.4) * 0.002 + cos(angle * 6.0 - uTime * 2.2) * 0.0016;
+          float dist = length(delta) + ripple;
+
+          if (dist < activeR) {
+            discard;
+          }
+
+          if (dist < activeR + rimWidth) {
+            float t = 1.0 - smoothstep(activeR, activeR + rimWidth, dist);
+            float coreLine = smoothstep(activeR + rimWidth * 0.35, activeR, dist);
+            gl_FragColor.rgb += uRimColor * (t * 0.75 + coreLine * 1.45);
+          }
         }
       }
       `
