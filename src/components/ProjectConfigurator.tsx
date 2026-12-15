@@ -258,7 +258,7 @@ export const ProjectConfigurator: React.FC<ProjectConfiguratorProps> = ({
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
               placeholder="Ex: Studio Alpha"
-              className="mt-1.5 w-full rounded-lg border border-white/12 bg-black/45 px-3.5 py-2.5 text-sm text-[#F4F7F2] placeholder:text-white/25 focus:border-[#D8F29D] focus:outline-none"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-white/12 bg-black/45 px-3.5 py-2.5 text-base text-[#F4F7F2] placeholder:text-white/25 focus:border-[#D8F29D] focus:outline-none sm:text-sm"
             />
           </div>
           <div>
@@ -270,7 +270,7 @@ export const ProjectConfigurator: React.FC<ProjectConfiguratorProps> = ({
               value={projectNote}
               onChange={(e) => setProjectNote(e.target.value)}
               placeholder="Ex: Novo site 3D + Bot no WhatsApp"
-              className="mt-1.5 w-full rounded-lg border border-white/12 bg-black/45 px-3.5 py-2.5 text-sm text-[#F4F7F2] placeholder:text-white/25 focus:border-[#D8F29D] focus:outline-none"
+              className="mt-1.5 min-h-[44px] w-full rounded-lg border border-white/12 bg-black/45 px-3.5 py-2.5 text-base text-[#F4F7F2] placeholder:text-white/25 focus:border-[#D8F29D] focus:outline-none sm:text-sm"
             />
           </div>
         </div>

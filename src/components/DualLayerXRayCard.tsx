@@ -52,16 +52,32 @@ export const DualLayerXRayCard: React.FC<{ data: ShowcaseCardData }> = ({ data }
           </span>
         </div>
 
-        {/* Interactive Dual-Layer X-Ray Viewport (0 React re-renders during pointermove!) */}
+        {/* Interactive Dual-Layer X-Ray Viewport (0 React re-renders during pointermove, supports touch tap & drag!) */}
         <div
           ref={previewRef}
-          onPointerEnter={(e) => {
-            updateLensCoords(e);
-            setActive(true);
+          onPointerDown={(e) => {
+            if (e.pointerType === 'touch') {
+              updateLensCoords(e);
+              setActive((prev) => !prev);
+            }
           }}
-          onPointerMove={updateLensCoords}
-          onPointerLeave={() => setActive(false)}
-          className="relative mt-4 h-52 w-full cursor-crosshair overflow-hidden rounded-xl border border-white/10 bg-[#070B09] select-none"
+          onPointerEnter={(e) => {
+            if (e.pointerType !== 'touch') {
+              updateLensCoords(e);
+              setActive(true);
+            }
+          }}
+          onPointerMove={(e) => {
+            if (e.pointerType !== 'touch' || active) {
+              updateLensCoords(e);
+            }
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType !== 'touch') {
+              setActive(false);
+            }
+          }}
+          className="relative mt-4 h-52 w-full cursor-crosshair overflow-hidden rounded-xl border border-white/10 bg-[#070B09] select-none touch-pan-y"
           style={
             {
               '--lens-x': '160px',
@@ -156,7 +172,8 @@ export const DualLayerXRayCard: React.FC<{ data: ShowcaseCardData }> = ({ data }
             />
           ) : (
             <div className="pointer-events-none absolute right-3 bottom-2.5 rounded bg-black/75 px-2 py-0.5 font-mono-tech text-[9px] tracking-[0.16em] text-[#D8F29D]/85 uppercase">
-              PASSE O MOUSE PARA VER POR DENTRO
+              <span className="hidden md:inline">PASSE O MOUSE PARA VER POR DENTRO</span>
+              <span className="md:hidden">TOQUE PARA VER POR DENTRO</span>
             </div>
           )}
         </div>

@@ -63,6 +63,8 @@ export class SceneEngine {
   private xrayStrength = 0;
   private xrayTargetStrength = 0;
   private manualXRayPinned = false;
+  private readonly isMobile: boolean;
+  private lastTouchTime = -10;
 
   private raycaster = new THREE.Raycaster();
   private inspectables: InspectableTarget[] = [];
@@ -158,11 +160,15 @@ export class SceneEngine {
     this.container = container;
     this.onTelemetry = onTelemetry;
 
-    // Cap initial pixel ratio at 1.5 for crisp visuals at half the fragment load of 2.0
-    this.currentDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    // Detect touch / mobile devices (iOS & Android) for tailored GPU & camera settings
+    this.isMobile =
+      window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
+
+    // Mobile GPUs stay silky & cool at DPR <= 1.25; desktop caps at 1.5
+    this.currentDpr = Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.25 : 1.5);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !this.isMobile || (window.devicePixelRatio || 1) < 2,
       powerPreference: 'high-performance',
       alpha: true,
       stencil: false,
@@ -184,17 +190,19 @@ export class SceneEngine {
     this.scene.environment = this.envRT.texture;
     this.scene.environmentIntensity = 0.68;
 
+    const initialAspect = container.clientWidth / Math.max(container.clientHeight, 1);
     this.camera = new THREE.PerspectiveCamera(
-      40,
-      container.clientWidth / Math.max(container.clientHeight, 1),
+      initialAspect < 0.85 ? 48 : 40,
+      initialAspect,
       0.1,
       85
     );
-    this.camera.position.set(-0.26, 1.18, 6.15);
+    this.camera.position.set(0.0, 1.12, 6.25);
 
     this.xrayUniforms = createSharedXRayUniforms();
+    this.xrayUniforms.uXRayRadius.value = initialAspect < 0.85 ? 0.165 : 0.145;
     this.updateDrawingBufferUniform();
-    this.laptopScreen = new LaptopScreenCanvas();
+    this.laptopScreen = new LaptopScreenCanvas(this.isMobile);
     this.pcbMaterial = createAnimatedPCBMaterial();
 
     this.setupLights();
@@ -701,8 +709,8 @@ export class SceneEngine {
    */
   private buildStage5WaveField() {
     this.scene.add(this.waveGroup);
-    const cols = 48;
-    const rows = 30;
+    const cols = this.isMobile ? 34 : 48;
+    const rows = this.isMobile ? 22 : 30;
     const count = cols * rows;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
@@ -883,7 +891,7 @@ export class SceneEngine {
   }
 
   private buildAmbientParticles() {
-    const count = 240;
+    const count = this.isMobile ? 110 : 240;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       pos[i * 3] = (Math.random() - 0.5) * 16;
@@ -928,8 +936,11 @@ export class SceneEngine {
     if (this.disposed) return;
     const w = this.container.clientWidth;
     const h = Math.max(this.container.clientHeight, 1);
-    this.camera.aspect = w / h;
+    const aspect = w / h;
+    this.camera.aspect = aspect;
+    this.camera.fov = aspect < 0.85 ? 48 : 40;
     this.camera.updateProjectionMatrix();
+    this.xrayUniforms.uXRayRadius.value = aspect < 0.85 ? 0.165 : 0.145;
     this.renderer.setSize(w, h);
     this.updateDrawingBufferUniform();
   };
@@ -945,20 +956,25 @@ export class SceneEngine {
     this.pointerNDC.set(normX * 2 - 1, -(normYTop * 2 - 1));
     this.hasPointerMoved = true;
     this.pointerDirty = true;
+    if (e.pointerType === 'touch') {
+      this.lastTouchTime = this.clock.elapsedTime;
+    }
 
     const targetEl = e.target as HTMLElement | null;
     this.overForegroundUI = Boolean(targetEl?.closest?.('[data-ui-interactive]'));
 
     document.documentElement.style.setProperty('--cursor-x', `${e.clientX}px`);
     document.documentElement.style.setProperty('--cursor-y', `${e.clientY}px`);
-    document.documentElement.style.setProperty(
-      '--bg-px',
-      `${((0.5 - normX) * 28).toFixed(1)}px`
-    );
-    document.documentElement.style.setProperty(
-      '--bg-py',
-      `${((0.5 - normYTop) * 18).toFixed(1)}px`
-    );
+    if (!this.isMobile) {
+      document.documentElement.style.setProperty(
+        '--bg-px',
+        `${((0.5 - normX) * 28).toFixed(1)}px`
+      );
+      document.documentElement.style.setProperty(
+        '--bg-py',
+        `${((0.5 - normYTop) * 18).toFixed(1)}px`
+      );
+    }
   };
 
   public setScrollProgress(progress: number) {
@@ -990,8 +1006,28 @@ export class SceneEngine {
     this.tmpPos.lerpVectors(k0.pos, k1.pos, eased);
     this.tmpLook.lerpVectors(k0.look, k1.look, eased);
 
-    this.tmpPos.x += (this.smoothPointerUV.x - 0.5) * 0.32;
-    this.tmpPos.y += (this.smoothPointerUV.y - 0.5) * 0.18;
+    // Responsive Portrait Mobile Framing (iOS & Android):
+    // Pulls camera back so the entire 4.2-wide MacBook fits cleanly without horizontal cropping,
+    // and centers Stages 2-4 objects vertically in upper-center of portrait screens!
+    const aspect = this.camera.aspect;
+    if (aspect < 0.85) {
+      const narrow = Math.max(0, Math.min(1, (0.9 - aspect) / 0.45));
+      this.tmpPos.z += narrow * 4.95;
+      // Lift visual framing into upper-middle above the bottom Hero card on Stage 1
+      if (p < 0.22) {
+        const heroWeight = 1 - p / 0.22;
+        this.tmpLook.y -= narrow * 0.46 * heroWeight;
+      }
+      // Center Stage 2/3/4 lateral offsets on narrow vertical screens so 3D models never clip off-edge
+      if (p >= 0.2 && p < 0.72) {
+        const centerX = this.tmpLook.x;
+        this.tmpPos.x = THREE.MathUtils.lerp(this.tmpPos.x, centerX, narrow * 0.85);
+      }
+    }
+
+    const parallaxAmp = this.isMobile ? 0.14 : 0.32;
+    this.tmpPos.x += (this.smoothPointerUV.x - 0.5) * parallaxAmp;
+    this.tmpPos.y += (this.smoothPointerUV.y - 0.5) * (parallaxAmp * 0.56);
 
     this.camera.position.copy(this.tmpPos);
     this.camera.lookAt(this.tmpLook);
@@ -1032,6 +1068,19 @@ export class SceneEngine {
     if (Math.abs(this.smoothScroll - prevScroll) > 0.0002) {
       this.pointerDirty = true;
     }
+    // Smooth figure-8 Auto-Scan sweep on mobile when X-RAY mode is pinned and user isn't actively touching
+    if (
+      this.isMobile &&
+      this.manualXRayPinned &&
+      elapsed - this.lastTouchTime > 1.4
+    ) {
+      const autoU = 0.5 + Math.sin(elapsed * 0.85) * 0.17;
+      const autoV = 0.57 + Math.cos(elapsed * 1.25) * 0.085;
+      this.pointerUV.set(autoU, autoV);
+      this.pointerNDC.set(autoU * 2 - 1, autoV * 2 - 1);
+      this.pointerDirty = true;
+    }
+
     this.smoothPointerUV.lerp(this.pointerUV, Math.min(1, dt * 16));
 
     // 2. Stage visibility culling & zero-allocation camera update

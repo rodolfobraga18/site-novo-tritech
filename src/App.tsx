@@ -35,6 +35,7 @@ const STAGE_NAV = [
 
 export const App: React.FC = () => {
   const canvasContainerRef = useRef<HTMLDivElement>(null);
+  const bgVideoRef = useRef<HTMLVideoElement>(null);
   const engineRef = useRef<SceneEngine | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
 
@@ -65,12 +66,8 @@ export const App: React.FC = () => {
     });
     engineRef.current = engine;
 
-    const lenis = new Lenis({
-      lerp: 0.1,
-      smoothWheel: true,
-      wheelMultiplier: 1.0,
-    });
-    lenisRef.current = lenis;
+    const isTouchDevice =
+      window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 
     // Cache maxScroll to prevent forced DOM layout reflow on every scroll tick
     let cachedMaxScroll = Math.max(
@@ -84,33 +81,64 @@ export const App: React.FC = () => {
       );
     };
     window.addEventListener('resize', updateMaxScroll, { passive: true });
+    window.addEventListener('orientationchange', updateMaxScroll, { passive: true });
 
-    lenis.on('scroll', ({ scroll }: { scroll: number }) => {
+    // Use native 120Hz OS momentum scrolling on iOS/Android; smooth Lenis wheel on desktop
+    let lenis: Lenis | null = null;
+    let onGsapTick: ((time: number) => void) | null = null;
+
+    const handleNativeTouchScroll = () => {
       ScrollTrigger.update();
-      engine.setScrollProgress(scroll / cachedMaxScroll);
-    });
-
-    const onGsapTick = (time: number) => {
-      lenis.raf(time * 1000);
+      engine.setScrollProgress(window.scrollY / cachedMaxScroll);
     };
-    gsap.ticker.add(onGsapTick);
-    gsap.ticker.lagSmoothing(0);
+
+    if (!isTouchDevice) {
+      lenis = new Lenis({
+        lerp: 0.1,
+        smoothWheel: true,
+        wheelMultiplier: 1.0,
+      });
+      lenisRef.current = lenis;
+
+      lenis.on('scroll', ({ scroll }: { scroll: number }) => {
+        ScrollTrigger.update();
+        engine.setScrollProgress(scroll / cachedMaxScroll);
+      });
+
+      onGsapTick = (time: number) => {
+        lenis?.raf(time * 1000);
+      };
+      gsap.ticker.add(onGsapTick);
+      gsap.ticker.lagSmoothing(0);
+    } else {
+      window.addEventListener('scroll', handleNativeTouchScroll, { passive: true });
+    }
+
+    // Ensure iOS Safari background video starts reliably (and unlocks on first touch if Low Power Mode pauses autoplay)
+    const videoEl = bgVideoRef.current;
+    const ensureVideoPlay = () => {
+      if (!videoEl) return;
+      videoEl.muted = true;
+      videoEl.play().catch(() => {});
+    };
+    ensureVideoPlay();
+    window.addEventListener('touchstart', ensureVideoPlay, { once: true, passive: true });
 
     // Lightweight GPU-composited section reveals (avoids continuous scrub style thrash)
     const panels = gsap.utils.toArray<HTMLElement>('[data-scroll-panel]');
     panels.forEach((panel) => {
       gsap.fromTo(
         panel,
-        { opacity: 0, y: 28 },
+        { opacity: 0, y: 24 },
         {
           opacity: 1,
           y: 0,
-          duration: 0.65,
+          duration: 0.6,
           ease: 'power3.out',
           force3D: true,
           scrollTrigger: {
             trigger: panel,
-            start: 'top 80%',
+            start: 'top 84%',
             toggleActions: 'play none none reverse',
           },
         }
@@ -119,9 +147,13 @@ export const App: React.FC = () => {
 
     return () => {
       window.removeEventListener('resize', updateMaxScroll);
-      gsap.ticker.remove(onGsapTick);
+      window.removeEventListener('orientationchange', updateMaxScroll);
+      window.removeEventListener('scroll', handleNativeTouchScroll);
+      window.removeEventListener('touchstart', ensureVideoPlay);
+      if (onGsapTick) gsap.ticker.remove(onGsapTick);
       ScrollTrigger.getAll().forEach((t) => t.kill());
-      lenis.destroy();
+      lenis?.destroy();
+      lenisRef.current = null;
       engine.dispose();
       engineRef.current = null;
     };
@@ -264,6 +296,7 @@ export const App: React.FC = () => {
           }}
         >
           <video
+            ref={bgVideoRef}
             src="/hero-bg.mp4"
             poster="/hero-bg.jpg?v=2"
             autoPlay
@@ -271,6 +304,7 @@ export const App: React.FC = () => {
             muted
             playsInline
             preload="auto"
+            disablePictureInPicture
             className="h-full w-full object-cover object-center transition-opacity duration-700"
             style={{
               opacity: telemetry.stageIndex === 0 ? 1 : 0.16,
@@ -282,7 +316,7 @@ export const App: React.FC = () => {
       {/* Fixed Full-Viewport Transparent 3D WebGL Canvas */}
       <div
         ref={canvasContainerRef}
-        className="fixed inset-0 z-[5] h-screen w-screen overflow-hidden"
+        className="fixed inset-0 z-[5] h-[100dvh] w-screen overflow-hidden"
       />
 
       {/* Subtle Atmospheric Vignette Edges (keeps center 3D crystal clear!) */}
@@ -298,12 +332,12 @@ export const App: React.FC = () => {
       {/* Edolus-Style Floating Cursor X-Ray Reticle */}
       <XRayCursorHUD telemetry={telemetry} />
 
-      {/* Persistent Minimal Edolus-Inspired Top Tactical Bar */}
+      {/* Persistent Minimal Edolus-Inspired Top Tactical Bar (iOS Dynamic Island & Notch Safe) */}
       <header
         data-ui-interactive
-        className="fixed top-0 right-0 left-0 z-40 border-b border-white/[0.06] bg-[#050706]/84 backdrop-blur-[4px]"
+        className="pt-safe-header fixed top-0 right-0 left-0 z-40 border-b border-white/[0.06] bg-[#050706]/88 md:backdrop-blur-[4px]"
       >
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 pb-3 sm:px-8">
           {/* Brand Logo */}
           <button
             type="button"
@@ -345,14 +379,14 @@ export const App: React.FC = () => {
               type="button"
               onClick={handleTogglePinnedXRay}
               title="Fixar ou alternar lente Raio-X"
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-mono-tech text-[10px] tracking-[0.18em] uppercase transition-all ${
+              className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-2.5 py-1.5 font-mono-tech text-[10px] tracking-[0.16em] uppercase transition-all sm:px-3 ${
                 xrayPinned || telemetry.active
                   ? 'border-[#D8F29D]/70 bg-[#D8F29D]/15 text-[#D8F29D]'
-                  : 'border-white/15 bg-white/[0.03] text-white/70 hover:border-white/35'
+                  : 'border-white/15 bg-white/[0.03] text-white/75 hover:border-white/35'
               }`}
             >
               <ScanEye className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">X-RAY</span>
+              <span>X-RAY</span>
             </button>
 
             <button
@@ -408,6 +442,20 @@ export const App: React.FC = () => {
         </div>
       </div>
 
+      {/* Mobile Bottom X-Ray Telemetry Pill (visible on iOS & Android when scanning internals) */}
+      {telemetry.active && !telemetry.overForegroundUI ? (
+        <div className="pb-safe-bottom pointer-events-none fixed right-4 bottom-2 left-4 z-30 flex justify-center md:hidden">
+          <div className="rounded-lg border border-[#D8F29D]/45 bg-[#050706]/92 px-3.5 py-2 text-center shadow-lg">
+            <div className="font-mono-tech text-[9px] tracking-[0.2em] text-[#D8F29D] uppercase">
+              ● X-RAY // {telemetry.componentLabel}
+            </div>
+            <div className="font-mono-tech text-[9px] tracking-[0.14em] text-[#5EEAD4]/90 uppercase">
+              {telemetry.metricLabel}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {/* =====================================================================
           SCROLLYTELLING FOREGROUND LAYER (pointer-events-none on empty areas
           so the user can freely inspect the 3D WebGL scene with the X-Ray cursor!)
@@ -416,13 +464,18 @@ export const App: React.FC = () => {
         {/* STAGE 1: HERO — 3D NOTEBOOK WITH LIVE ANIMATED SCREEN & X-RAY CURSOR */}
         <section
           id="hero"
-          className="relative flex min-h-screen flex-col justify-between px-5 pt-20 pb-11 sm:px-10"
+          className="pb-safe-bottom relative flex min-h-[100dvh] flex-col justify-between px-4 pt-20 sm:px-10 md:pb-11"
         >
           {/* Top-Left Subtle Eyebrow (leaves center completely open for the 3D Notebook!) */}
           <div className="mx-auto flex w-full max-w-7xl items-start justify-between">
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#D8F29D]/25 bg-[#050706]/88 px-3.5 py-1 font-mono-tech text-[10px] tracking-[0.2em] text-[#DCEFA8] uppercase">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#D8F29D]/25 bg-[#050706]/88 px-3 py-1 font-mono-tech text-[9px] tracking-[0.18em] text-[#DCEFA8] uppercase sm:px-3.5 sm:text-[10px] sm:tracking-[0.2em]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#D8F29D]" />
-              <span>PASSE O MOUSE NO NOTEBOOK PARA VER POR DENTRO</span>
+              <span className="hidden md:inline">
+                PASSE O MOUSE NO NOTEBOOK PARA VER POR DENTRO
+              </span>
+              <span className="md:hidden">
+                TOQUE EM X-RAY OU NO NOTEBOOK PARA VER POR DENTRO
+              </span>
             </div>
 
             <div className="hidden text-right font-mono-tech text-[10px] tracking-[0.2em] text-white/45 uppercase sm:block">
@@ -480,10 +533,10 @@ export const App: React.FC = () => {
           </div>
         </section>
 
-        {/* STAGE 2: SITES & SOFTWARES SOB MEDIDA (Text Left, 3D Architecture Hologram Right) */}
+        {/* STAGE 2: SITES & SOFTWARES SOB MEDIDA (Text Left on Desktop, Bottom Half on Mobile) */}
         <section
           id="software"
-          className="relative mx-auto flex min-h-[115vh] max-w-7xl items-center px-5 py-24 sm:px-10"
+          className="relative mx-auto flex min-h-[100dvh] max-w-7xl items-end px-4 pt-[42dvh] pb-14 sm:px-10 md:min-h-[115vh] md:items-center md:py-24"
         >
           <div
             data-scroll-panel
@@ -541,10 +594,10 @@ export const App: React.FC = () => {
           </div>
         </section>
 
-        {/* STAGE 3: CHATBOTS & AUTOMAÇÃO IA (3D Neural Core Left, Text Right) */}
+        {/* STAGE 3: CHATBOTS & AUTOMAÇÃO IA (3D Neural Core Left on Desktop, Upper Half on Mobile) */}
         <section
           id="automation"
-          className="relative mx-auto flex min-h-[115vh] max-w-7xl items-center justify-end px-5 py-24 sm:px-10"
+          className="relative mx-auto flex min-h-[100dvh] max-w-7xl items-end justify-end px-4 pt-[42dvh] pb-14 sm:px-10 md:min-h-[115vh] md:items-center md:py-24"
         >
           <div
             data-scroll-panel
@@ -603,10 +656,10 @@ export const App: React.FC = () => {
           </div>
         </section>
 
-        {/* STAGE 4: MANUTENÇÃO DE COMPUTADORES & HARDWARE LAB (Text Left, 3D Workstation Right) */}
+        {/* STAGE 4: MANUTENÇÃO DE COMPUTADORES & HARDWARE LAB */}
         <section
           id="hardware"
-          className="relative mx-auto flex min-h-[115vh] max-w-7xl items-center px-5 py-24 sm:px-10"
+          className="relative mx-auto flex min-h-[100dvh] max-w-7xl items-end px-4 pt-[42dvh] pb-14 sm:px-10 md:min-h-[115vh] md:items-center md:py-24"
         >
           <div
             data-scroll-panel

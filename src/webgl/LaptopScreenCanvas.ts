@@ -13,14 +13,20 @@ export class LaptopScreenCanvas {
   public readonly canvas: HTMLCanvasElement;
   public readonly texture: THREE.CanvasTexture;
   private ctx: CanvasRenderingContext2D;
-  private width = 1024;
-  private height = 664;
-  private scale = 1024 / 1600; // Preserve exact layout proportions
+  private width: number;
+  private height: number;
+  private scale: number;
+  private minInterval: number;
   private lastRenderTime = -1;
   private cachedTimeStr = '';
   private lastClockSecond = -1;
 
-  constructor() {
+  constructor(isMobile = false) {
+    this.width = isMobile ? 768 : 1024;
+    this.height = isMobile ? 498 : 664;
+    this.scale = this.width / 1600;
+    this.minInterval = isMobile ? 0.068 : 0.05; // ~15Hz on mobile, ~20Hz on desktop
+
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.width;
     this.canvas.height = this.height;
@@ -45,8 +51,8 @@ export class LaptopScreenCanvas {
     pointer: { x: number; y: number; xray: number },
     force = false
   ) {
-    // Throttle canvas redraws & GPU texture upload to ~20 FPS (every 50ms)
-    if (!force && time - this.lastRenderTime < 0.05) {
+    // Throttle canvas redraws & GPU texture upload
+    if (!force && time - this.lastRenderTime < this.minInterval) {
       return;
     }
     this.lastRenderTime = time;
