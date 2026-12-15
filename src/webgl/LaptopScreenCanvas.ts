@@ -72,50 +72,65 @@ export class LaptopScreenCanvas {
     ctx.fillStyle = aura;
     ctx.fillRect(0, 0, w, h);
 
-    // 2. Top Minimal HUD Bar
-    ctx.font = '600 18px "JetBrains Mono", monospace';
-    ctx.fillStyle = 'rgba(220, 239, 168, 0.85)';
+    // 2. Top macOS-Style Menu Bar Flanking the Center MacBook Camera Notch!
+    // Subtle dark translucent menu strip across top 46px
+    ctx.fillStyle = 'rgba(14, 20, 17, 0.55)';
+    ctx.fillRect(0, 0, w, 46);
+    ctx.fillStyle = 'rgba(220, 239, 168, 0.1)';
+    ctx.fillRect(0, 46, w, 1);
+
+    // Left of Camera Notch: Brand + Active Studio Pill
+    ctx.font = '600 17px "JetBrains Mono", monospace';
+    ctx.fillStyle = 'rgba(220, 239, 168, 0.9)';
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'left';
-    ctx.fillText('TRITECH·DEVS // STUDIO', 56, 48);
+    ctx.fillText('TRITECH·DEVS // STUDIO', 46, 24);
 
-    const pillW = 350;
-    const pillH = 26;
-    const pillX = (w - pillW) / 2;
-    const pillY = 35;
+    ctx.fillStyle = '#DCEFA8';
+    ctx.fillRect(326, 11, 108, 24);
+    ctx.fillStyle = '#050706';
+    ctx.font = '700 12px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('01 · STUDIO', 380, 24);
+
+    // Right of Camera Notch (x > 920): Live Telemetry Pill + Frame Counter
+    const activePulse = 0.5 + 0.5 * Math.sin(time * 1.6);
+    const pillW = 248;
+    const pillH = 24;
+    const pillX = w - 46 - 110 - pillW;
+    const pillY = 11;
     ctx.fillStyle = 'rgba(220, 239, 168, 0.08)';
-    ctx.strokeStyle = 'rgba(220, 239, 168, 0.24)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = 'rgba(220, 239, 168, 0.26)';
+    ctx.lineWidth = 1.2;
     ctx.fillRect(pillX, pillY, pillW, pillH);
     ctx.strokeRect(pillX, pillY, pillW, pillH);
 
-    const activePulse = 0.5 + 0.5 * Math.sin(time * 1.6);
-    const innerBarW = 112;
-    const innerBarX = pillX + 118 + Math.sin(time * 0.8) * 10;
-    ctx.fillStyle = '#DCEFA8';
-    ctx.fillRect(innerBarX, pillY + 4, innerBarW, pillH - 8);
-
-    ctx.font = '600 13px "JetBrains Mono", monospace';
-    ctx.fillStyle = 'rgba(220, 239, 168, 0.7)';
-    ctx.fillText('CORE', pillX + 16, pillY + pillH / 2 + 1);
-    ctx.fillStyle = '#050706';
+    ctx.font = '600 12.5px "JetBrains Mono", monospace';
+    ctx.fillStyle = pointer.xray > 0.15 ? '#5EEAD4' : '#DCEFA8';
     ctx.textAlign = 'center';
     ctx.fillText(
-      pointer.xray > 0.15 ? 'X-RAY // ON' : `SYS // ${Math.round(88 + activePulse * 12)}%`,
-      innerBarX + innerBarW / 2,
-      pillY + pillH / 2 + 1
+      pointer.xray > 0.15
+        ? 'X-RAY // INTERNAL ON'
+        : `CORE // SYS ${Math.round(88 + activePulse * 12)}% · ONLINE`,
+      pillX + pillW / 2,
+      24
     );
-    ctx.fillStyle = 'rgba(220, 239, 168, 0.7)';
-    ctx.textAlign = 'right';
-    ctx.fillText('ONLINE', pillX + pillW - 16, pillY + pillH / 2 + 1);
 
     const frameIndex = String(
       Math.min(999, Math.floor(scrollProgress * 900 + ((time * 4) % 24)))
     ).padStart(3, '0');
-    ctx.font = '600 19px "JetBrains Mono", monospace';
+    ctx.font = '600 17px "JetBrains Mono", monospace';
     ctx.fillStyle = '#DCEFA8';
     ctx.textAlign = 'right';
-    ctx.fillText(`P ${frameIndex}`, w - 56, 48);
+    ctx.fillText(`P ${frameIndex}`, w - 46, 24);
+
+    // Whisper-subtle diagonal anti-reflective glass sheen across upper-right corner
+    const glassSheen = ctx.createLinearGradient(w * 0.55, 0, w, h * 0.48);
+    glassSheen.addColorStop(0, 'rgba(255, 255, 255, 0.026)');
+    glassSheen.addColorStop(0.5, 'rgba(255, 255, 255, 0.008)');
+    glassSheen.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = glassSheen;
+    ctx.fillRect(w * 0.45, 0, w * 0.55, h * 0.55);
 
     // 3. Center Animated TriTech 3-Slice Emblem + Orbital Arcs
     const centerX = w * 0.5;

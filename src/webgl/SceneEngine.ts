@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { TRITECH_LOGO_POLYGONS } from '../components/TriTechLogo';
 import { LaptopScreenCanvas } from './LaptopScreenCanvas';
+import { buildRealisticMacBookPro } from './MacBookProBuilder';
 import {
   applyInnerScanShader,
   applyOuterXRayShader,
@@ -80,8 +81,8 @@ export class SceneEngine {
   private readonly cameraKeyframes: CameraKeyframe[] = [
     {
       at: 0.0,
-      pos: new THREE.Vector3(-0.26, 1.18, 6.15),
-      look: new THREE.Vector3(0.0, 0.72, -0.35),
+      pos: new THREE.Vector3(0.0, 1.12, 6.25),
+      look: new THREE.Vector3(0.0, 0.82, -0.35),
     },
     {
       at: 0.14,
@@ -120,6 +121,7 @@ export class SceneEngine {
   private laptopGroup = new THREE.Group();
   private lidPivot = new THREE.Group();
   private fanRotors: THREE.Object3D[] = [];
+  private macbookDisposables: { dispose: () => void }[] = [];
 
   private softwareGroup = new THREE.Group();
   private softwareLayers: THREE.Object3D[] = [];
@@ -162,9 +164,10 @@ export class SceneEngine {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
-      alpha: false,
+      alpha: true,
       stencil: false,
     });
+    this.renderer.setClearColor(0x000000, 0);
     this.renderer.setPixelRatio(this.currentDpr);
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -173,8 +176,8 @@ export class SceneEngine {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#050706');
-    this.scene.fog = new THREE.FogExp2('#050706', 0.032);
+    this.scene.background = null;
+    this.scene.fog = new THREE.FogExp2('#050706', 0.026);
 
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.envRT = this.pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
@@ -215,12 +218,17 @@ export class SceneEngine {
   }
 
   private setupLights() {
-    const ambient = new THREE.AmbientLight('#dcefa8', 0.25);
+    const ambient = new THREE.AmbientLight('#e4ecd8', 0.34);
     this.scene.add(ambient);
 
-    this.keyLight = new THREE.DirectionalLight('#e8f7be', 2.1);
-    this.keyLight.position.set(4.5, 6.5, 4.0);
+    this.keyLight = new THREE.DirectionalLight('#f2f8dc', 2.4);
+    this.keyLight.position.set(4.2, 7.2, 5.2);
     this.scene.add(this.keyLight);
+
+    // Front-top studio key light to catch Space Black aluminum bevels, thumb notch & keycaps
+    const studioDeckLight = new THREE.DirectionalLight('#e2e8f0', 1.35);
+    studioDeckLight.position.set(-2.4, 4.8, 6.2);
+    this.scene.add(studioDeckLight);
 
     this.rimLight = new THREE.PointLight('#d8f29d', 8.0, 22, 1.6);
     this.rimLight.position.set(-3.6, 2.8, -2.5);
@@ -232,430 +240,61 @@ export class SceneEngine {
   }
 
   /**
-   * STAGE 1 (z = 0): Hero 3D Precision Notebook resting on a translucent mineral-glass pedestal.
-   * NOTE: Uses single-pass transparent PBR instead of `transmission` (eliminates 2x full-scene render pass!).
+   * STAGE 1 (z = 0): Hero 3D Space Black MacBook Pro grounded cleanly over the custom studio background.
    */
   private buildStage1HeroNotebook() {
     this.heroGroup.position.set(0, 0, 0);
     this.scene.add(this.heroGroup);
 
-    // Single-pass translucent mineral-jade pedestal slab (zero double-render overhead!)
-    const pedestalGeo = new THREE.BoxGeometry(5.3, 0.3, 3.85);
-    const pedestalMat = new THREE.MeshStandardMaterial({
-      color: '#223a20',
-      emissive: '#3b5d22',
-      emissiveIntensity: 0.44,
-      metalness: 0.28,
-      roughness: 0.16,
-      transparent: true,
-      opacity: 0.78,
-    });
-    const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
-    pedestal.position.set(0, -0.22, 0.08);
-    this.heroGroup.add(pedestal);
+    // Soft radial contact shadow directly beneath the MacBook's rubber feet
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = 256;
+    shadowCanvas.height = 256;
+    const sCtx = shadowCanvas.getContext('2d')!;
+    const sGrad = sCtx.createRadialGradient(128, 128, 28, 128, 128, 124);
+    sGrad.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
+    sGrad.addColorStop(0.65, 'rgba(0, 0, 0, 0.36)');
+    sGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    sCtx.fillStyle = sGrad;
+    sCtx.fillRect(0, 0, 256, 256);
+    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
 
-    // Crisp luminous mineral edge outline on pedestal
-    const pedestalEdges = new THREE.LineSegments(
-      new THREE.EdgesGeometry(pedestalGeo),
-      new THREE.LineBasicMaterial({
-        color: '#d8f29d',
-        transparent: true,
-        opacity: 0.28,
-      })
-    );
-    pedestalEdges.position.copy(pedestal.position);
-    this.heroGroup.add(pedestalEdges);
-
-    // Inner glowing subsurface core plate under pedestal
-    const underGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.85, 3.35),
+    const shadowPlane = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.1, 3.65),
       new THREE.MeshBasicMaterial({
-        color: '#b7dc78',
+        map: shadowTex,
         transparent: true,
-        opacity: 0.2,
+        depthWrite: false,
       })
     );
-    underGlow.rotation.x = -Math.PI / 2;
-    underGlow.position.set(0, -0.365, 0.08);
-    this.heroGroup.add(underGlow);
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.set(0, -0.072, 0.06);
+    this.heroGroup.add(shadowPlane);
 
-    // Dark obsidian ground table + scattered dark volcanic pebbles (single InstancedMesh draw call)
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(34, 26),
-      new THREE.MeshStandardMaterial({
-        color: '#060807',
-        roughness: 0.85,
-        metalness: 0.18,
-      })
+    // Photorealistic CNC Space Black MacBook Pro 16" Assembly + Internal 3D X-Ray Engineering
+    const macbook = buildRealisticMacBookPro(
+      this.xrayUniforms,
+      this.laptopScreen.texture,
+      this.pcbMaterial,
+      (scale, depth, mat) => this.createExtrudedTriTechLogo(scale, depth, mat)
     );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.38;
-    this.heroGroup.add(ground);
+    this.laptopGroup = macbook.laptopGroup;
+    this.lidPivot = macbook.lidPivot;
+    this.fanRotors = macbook.fanRotors;
+    this.macbookDisposables = macbook.disposables;
 
-    const rockGeo = new THREE.DodecahedronGeometry(0.11, 0);
-    const rockMat = new THREE.MeshStandardMaterial({
-      color: '#0d100e',
-      roughness: 0.65,
-      metalness: 0.35,
-    });
-    const rockCount = 44;
-    const rocks = new THREE.InstancedMesh(rockGeo, rockMat, rockCount);
-    const dummy = new THREE.Object3D();
-    for (let i = 0; i < rockCount; i++) {
-      const angle = (i / rockCount) * Math.PI * 2 + (i % 5) * 0.13;
-      const radiusX = 2.85 + ((i * 37) % 100) * 0.022;
-      const radiusZ = 2.05 + ((i * 53) % 100) * 0.018;
-      const rx = Math.cos(angle) * radiusX;
-      const rz = Math.sin(angle) * radiusZ + 0.35;
-      const s = 0.45 + ((i * 19) % 10) * 0.11;
-      dummy.position.set(rx, -0.35 + s * 0.04, rz);
-      dummy.rotation.set(i * 1.1, i * 0.7, i * 0.4);
-      dummy.scale.set(s * 1.3, s * 0.75, s);
-      dummy.updateMatrix();
-      rocks.setMatrixAt(i, dummy.matrix);
-    }
-    this.heroGroup.add(rocks);
-
-    // 3D Notebook Assembly
-    this.laptopGroup.position.set(0, -0.06, 0.05);
+    this.laptopGroup.position.set(0, -0.07, 0.06);
     this.heroGroup.add(this.laptopGroup);
 
-    const chassisOuterMat = applyOuterXRayShader(
-      new THREE.MeshStandardMaterial({
-        color: '#202423',
-        metalness: 0.88,
-        roughness: 0.24,
-      }),
-      this.xrayUniforms
-    );
-
-    const darkDeckOuterMat = applyOuterXRayShader(
-      new THREE.MeshStandardMaterial({
-        color: '#0c0e0e',
-        metalness: 0.65,
-        roughness: 0.42,
-      }),
-      this.xrayUniforms
-    );
-
-    const keycapOuterMat = applyOuterXRayShader(
-      new THREE.MeshStandardMaterial({
-        color: '#121515',
-        metalness: 0.35,
-        roughness: 0.55,
-      }),
-      this.xrayUniforms
-    );
-
-    const bezelOuterMat = applyOuterXRayShader(
-      new THREE.MeshStandardMaterial({
-        color: '#050606',
-        metalness: 0.5,
-        roughness: 0.14,
-      }),
-      this.xrayUniforms
-    );
-
-    const screenOuterMat = applyOuterXRayShader(
-      new THREE.MeshStandardMaterial({
-        color: '#000000',
-        emissive: '#ffffff',
-        emissiveMap: this.laptopScreen.texture,
-        emissiveIntensity: 1.08,
-        roughness: 0.92,
-        metalness: 0.0,
-        envMapIntensity: 0.03,
-      }),
-      this.xrayUniforms
-    );
-
-    // Outer Laptop Base
-    const baseW = 4.08;
-    const baseH = 0.14;
-    const baseD = 2.72;
-    const baseChassis = new THREE.Mesh(
-      new THREE.BoxGeometry(baseW, baseH, baseD),
-      chassisOuterMat
-    );
-    baseChassis.position.set(0, baseH / 2, 0);
-    this.laptopGroup.add(baseChassis);
-
-    const wellMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(3.56, 0.015, 1.32),
-      darkDeckOuterMat
-    );
-    wellMesh.position.set(0, baseH + 0.002, -0.32);
-    this.laptopGroup.add(wellMesh);
-
-    // 60 Precision Instanced Keycaps (1 draw call)
-    const keyCols = 12;
-    const keyRows = 5;
-    const keyGeo = new THREE.BoxGeometry(0.255, 0.022, 0.21);
-    const keysInstanced = new THREE.InstancedMesh(
-      keyGeo,
-      keycapOuterMat,
-      keyCols * keyRows
-    );
-    let kIdx = 0;
-    for (let r = 0; r < keyRows; r++) {
-      for (let c = 0; c < keyCols; c++) {
-        dummy.position.set(-1.62 + c * 0.295, baseH + 0.014, -0.84 + r * 0.255);
-        dummy.rotation.set(0, 0, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        keysInstanced.setMatrixAt(kIdx++, dummy.matrix);
-      }
-    }
-    this.laptopGroup.add(keysInstanced);
-
-    const trackpad = new THREE.Mesh(
-      new THREE.BoxGeometry(1.38, 0.008, 0.82),
-      darkDeckOuterMat
-    );
-    trackpad.position.set(0, baseH + 0.003, 0.84);
-    this.laptopGroup.add(trackpad);
-
-    // Inner Engineering inside Base (Revealed by X-Ray Cursor)
-    const innerBaseGroup = new THREE.Group();
-    innerBaseGroup.position.set(0, baseH * 0.5, 0);
-    this.laptopGroup.add(innerBaseGroup);
-
-    const copperMat = applyInnerScanShader(
-      new THREE.MeshStandardMaterial({
-        color: '#d97706',
-        emissive: '#451a03',
-        emissiveIntensity: 0.35,
-        metalness: 0.92,
-        roughness: 0.2,
-      }),
-      this.xrayUniforms,
-      '#F59E0B'
-    );
-
-    const ribMetalMat = applyInnerScanShader(
-      new THREE.MeshStandardMaterial({
-        color: '#64748b',
-        metalness: 0.9,
-        roughness: 0.28,
-      }),
-      this.xrayUniforms,
-      '#D8F29D'
-    );
-
-    const siliconGlowMat = applyInnerScanShader(
-      new THREE.MeshStandardMaterial({
-        color: '#0f172a',
-        emissive: '#5eead4',
-        emissiveIntensity: 0.85,
-        metalness: 0.8,
-        roughness: 0.15,
-      }),
-      this.xrayUniforms,
-      '#5EEAD4'
-    );
-
-    const pcbBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(3.86, 0.028, 2.48),
-      this.pcbMaterial
-    );
-    pcbBoard.position.set(0, -0.015, 0);
-    innerBaseGroup.add(pcbBoard);
-
-    const socPackage = new THREE.Mesh(
-      new THREE.BoxGeometry(0.68, 0.045, 0.62),
-      ribMetalMat
-    );
-    socPackage.position.set(0, 0.015, -0.34);
-    innerBaseGroup.add(socPackage);
-
-    const socDie = new THREE.Mesh(
-      new THREE.BoxGeometry(0.38, 0.052, 0.34),
-      siliconGlowMat
-    );
-    socDie.position.set(0, 0.018, -0.34);
-    innerBaseGroup.add(socDie);
-
-    [-1, 1].forEach((side) => {
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0.032, -0.34),
-        new THREE.Vector3(side * 0.65, 0.034, -0.48),
-        new THREE.Vector3(side * 1.38, 0.03, -0.68),
-      ]);
-      const pipeMesh = new THREE.Mesh(
-        new THREE.TubeGeometry(curve, 14, 0.042, 8, false),
-        copperMat
-      );
-      innerBaseGroup.add(pipeMesh);
-
-      const fanHousing = new THREE.Mesh(
-        new THREE.TorusGeometry(0.42, 0.035, 8, 20),
-        ribMetalMat
-      );
-      fanHousing.rotation.x = Math.PI / 2;
-      fanHousing.position.set(side * 1.42, 0.02, -0.68);
-      innerBaseGroup.add(fanHousing);
-
-      const rotor = new THREE.Group();
-      rotor.position.set(side * 1.42, 0.02, -0.68);
-      rotor.add(
-        new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.04, 12), copperMat)
-      );
-
-      // Single InstancedMesh for fan blades (1 draw call per fan!)
-      const bladeGeo = new THREE.BoxGeometry(0.28, 0.016, 0.048);
-      const blades = new THREE.InstancedMesh(bladeGeo, ribMetalMat, 10);
-      for (let b = 0; b < 10; b++) {
-        const ang = (b / 10) * Math.PI * 2;
-        dummy.position.set(Math.cos(ang) * 0.22, 0, Math.sin(ang) * 0.22);
-        dummy.rotation.set(0.25, -ang + 0.35, 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        blades.setMatrixAt(b, dummy.matrix);
-      }
-      rotor.add(blades);
-      innerBaseGroup.add(rotor);
-      this.fanRotors.push(rotor);
-    });
-
-    // Instanced 6-cell Battery Pack (1 draw call)
-    const batteryMat = applyInnerScanShader(
-      new THREE.MeshStandardMaterial({
-        color: '#111827',
-        emissive: '#1e293b',
-        emissiveIntensity: 0.35,
-        metalness: 0.7,
-        roughness: 0.32,
-      }),
-      this.xrayUniforms
-    );
-    const batteryCells = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.5, 0.044, 0.86),
-      batteryMat,
-      6
-    );
-    for (let cell = 0; cell < 6; cell++) {
-      dummy.position.set(-1.45 + cell * 0.58, 0.012, 0.68);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      batteryCells.setMatrixAt(cell, dummy.matrix);
-    }
-    innerBaseGroup.add(batteryCells);
-
-    // Instanced Structural Chassis Ribs (1 draw call)
-    const ribOffsets = [-1.88, -0.82, 0.82, 1.88];
-    const ribsInstanced = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.035, 0.052, 2.52),
-      ribMetalMat,
-      ribOffsets.length
-    );
-    ribOffsets.forEach((rx, idx) => {
-      dummy.position.set(rx, 0.012, 0);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      ribsInstanced.setMatrixAt(idx, dummy.matrix);
-    });
-    innerBaseGroup.add(ribsInstanced);
-
-    // Hinged Display Lid
-    this.lidPivot.position.set(0, baseH, -baseD / 2 + 0.06);
-    this.lidPivot.rotation.x = -0.21;
-    this.laptopGroup.add(this.lidPivot);
-
-    const lidW = 4.04;
-    const lidH = 2.64;
-    const lidThick = 0.095;
-
-    const lidBack = new THREE.Mesh(
-      new THREE.BoxGeometry(lidW, lidH, lidThick * 0.52),
-      chassisOuterMat
-    );
-    lidBack.position.set(0, lidH / 2, -lidThick * 0.25);
-    this.lidPivot.add(lidBack);
-
-    const lidBezel = new THREE.Mesh(
-      new THREE.BoxGeometry(lidW, lidH, lidThick * 0.48),
-      bezelOuterMat
-    );
-    lidBezel.position.set(0, lidH / 2, lidThick * 0.24);
-    this.lidPivot.add(lidBezel);
-
-    const displayPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.86, 2.48),
-      screenOuterMat
-    );
-    displayPlane.position.set(0, lidH / 2 + 0.01, lidThick * 0.495);
-    this.lidPivot.add(displayPlane);
-
-    // Inner Display Lid Engineering (Revealed by X-Ray Cursor over the Screen)
-    const lidInnerGroup = new THREE.Group();
-    lidInnerGroup.position.set(0, lidH / 2, 0.002);
-    this.lidPivot.add(lidInnerGroup);
-
-    const matrixBack = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.74, 2.36),
-      this.pcbMaterial
-    );
-    matrixBack.position.z = -0.01;
-    lidInnerGroup.add(matrixBack);
-
-    [-1, 1].forEach((dir) => {
-      const truss = new THREE.Mesh(
-        new THREE.BoxGeometry(4.15, 0.055, 0.024),
-        ribMetalMat
-      );
-      truss.rotation.z = dir * 0.54;
-      truss.position.z = 0.005;
-      lidInnerGroup.add(truss);
-    });
-
-    const hBus = new THREE.Mesh(new THREE.BoxGeometry(3.68, 0.06, 0.026), copperMat);
-    hBus.position.set(0, -0.98, 0.008);
-    lidInnerGroup.add(hBus);
-
-    const ribbonXs = [-1.1, -0.35, 0.35, 1.1];
-    const ribbonsInstanced = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(0.11, 2.2, 0.018),
-      copperMat,
-      ribbonXs.length
-    );
-    ribbonXs.forEach((cx, idx) => {
-      dummy.position.set(cx, 0, 0.002);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      ribbonsInstanced.setMatrixAt(idx, dummy.matrix);
-    });
-    lidInnerGroup.add(ribbonsInstanced);
-
-    const innerLogoCore = this.createExtrudedTriTechLogo(
-      0.012,
-      0.03,
-      new THREE.MeshBasicMaterial({
-        color: '#5eead4',
-        wireframe: true,
-      })
-    );
-    innerLogoCore.position.set(0, 0.24, 0.012);
-    lidInnerGroup.add(innerLogoCore);
-
-    const hitBox = new THREE.Mesh(
-      new THREE.BoxGeometry(4.35, 3.0, 3.2),
-      new THREE.MeshBasicMaterial({ visible: false })
-    );
-    hitBox.position.set(0, 1.32, -0.1);
-    this.laptopGroup.add(hitBox);
-
     this.inspectables.push({
-      mesh: hitBox,
+      mesh: macbook.hitBox,
       parentGroup: this.heroGroup,
       rimHex: '#D8F29D',
       resolveSubsystem: (localPt) => {
         if (localPt.y > 0.45) {
           return {
-            componentLabel: 'OLED MATRIX // X-TRUSS & T-CON BUS',
-            metricLabel: '120HZ · MINI-LED BACKPLANE',
+            componentLabel: 'LIQUID RETINA OLED // X-TRUSS & T-CON BUS',
+            metricLabel: '120HZ · PRO-MOTION MINI-LED BACKPLANE',
           };
         }
         if (Math.abs(localPt.x) > 0.95 && localPt.z < 0.2) {
@@ -666,8 +305,8 @@ export class SceneEngine {
         }
         if (localPt.z > 0.35) {
           return {
-            componentLabel: 'POWER // 6-CELL LI-PO & NVME GEN5',
-            metricLabel: '99.6 Wh · 7,400 MB/S I/O',
+            componentLabel: 'POWER // 6-CELL LI-PO & FORCE TOUCH BUS',
+            metricLabel: '99.6 Wh · 7,400 MB/S NVME I/O',
           };
         }
         return {
@@ -1312,6 +951,14 @@ export class SceneEngine {
 
     document.documentElement.style.setProperty('--cursor-x', `${e.clientX}px`);
     document.documentElement.style.setProperty('--cursor-y', `${e.clientY}px`);
+    document.documentElement.style.setProperty(
+      '--bg-px',
+      `${((0.5 - normX) * 28).toFixed(1)}px`
+    );
+    document.documentElement.style.setProperty(
+      '--bg-py',
+      `${((0.5 - normYTop) * 18).toFixed(1)}px`
+    );
   };
 
   public setScrollProgress(progress: number) {
@@ -1486,7 +1133,8 @@ export class SceneEngine {
         xray: this.xrayStrength,
       });
       this.lidPivot.rotation.x = -0.21 - Math.min(0.22, this.smoothScroll * 0.9);
-      this.laptopGroup.rotation.y = (this.smoothPointerUV.x - 0.5) * 0.14;
+      this.laptopGroup.rotation.y = (this.smoothPointerUV.x - 0.5) * 0.34;
+      this.laptopGroup.rotation.x = (0.5 - this.smoothPointerUV.y) * 0.05;
       for (let i = 0; i < this.fanRotors.length; i++) {
         this.fanRotors[i].rotation.y += dt * (i === 0 ? 19.0 : -19.0);
       }
@@ -1535,6 +1183,9 @@ export class SceneEngine {
     window.removeEventListener('pointerdown', this.handlePointerMove);
 
     this.laptopScreen.dispose();
+    for (let i = 0; i < this.macbookDisposables.length; i++) {
+      this.macbookDisposables[i].dispose();
+    }
     this.pcbMaterial.dispose();
     this.waveMaterial.dispose();
     this.envRT.dispose();

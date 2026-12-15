@@ -249,13 +249,40 @@ export const App: React.FC = () => {
   ];
 
   return (
-    <div className="relative min-h-screen text-[#F4F7F2]">
+    <div className="relative min-h-screen bg-[#050706] text-[#F4F7F2]">
       {!booted ? <Preloader onComplete={handlePreloaderDone} /> : null}
 
-      {/* Fixed Full-Viewport 3D WebGL Canvas */}
+      {/* Custom Atmospheric Cyber Studio Video Background with Subtle Mouse Parallax */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#050706]"
+      >
+        <div
+          className="h-full w-full will-change-transform transition-transform duration-700 ease-out"
+          style={{
+            transform: 'translate3d(var(--bg-px, 0px), var(--bg-py, 0px), 0) scale(1.04)',
+          }}
+        >
+          <video
+            src="/hero-bg.mp4"
+            poster="/hero-bg.jpg?v=2"
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="auto"
+            className="h-full w-full object-cover object-center transition-opacity duration-700"
+            style={{
+              opacity: telemetry.stageIndex === 0 ? 1 : 0.16,
+            }}
+          />
+        </div>
+      </div>
+
+      {/* Fixed Full-Viewport Transparent 3D WebGL Canvas */}
       <div
         ref={canvasContainerRef}
-        className="fixed inset-0 z-0 h-screen w-screen overflow-hidden"
+        className="fixed inset-0 z-[5] h-screen w-screen overflow-hidden"
       />
 
       {/* Subtle Atmospheric Vignette Edges (keeps center 3D crystal clear!) */}
