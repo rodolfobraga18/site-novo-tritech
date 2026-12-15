@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Bot,
   Check,
@@ -52,15 +52,45 @@ export const ProjectConfigurator: React.FC<ProjectConfiguratorProps> = ({
   const [projectNote, setProjectNote] = useState('');
   const [copied, setCopied] = useState(false);
 
-  // Interactive Live AI Concierge Mini-Simulator
-  const [chatLog, setChatLog] = useState<{ role: 'bot' | 'user'; text: string }[]>([
+  // Interactive Live AI Concierge Mini-Simulator with thinking + typewriter streaming
+  const [chatLog, setChatLog] = useState<
+    { id: number; role: 'bot' | 'user'; text: string; isStreaming?: boolean }[]
+  >([
     {
+      id: 0,
       role: 'bot',
       text: 'Olá! Sou o Agente Neural demonstrativo da TriTech. Escolha uma pergunta rápida abaixo para testar como automatizamos seu atendimento 24/7:',
     },
   ]);
+  const [botPhase, setBotPhase] = useState<'idle' | 'thinking' | 'typing'>('idle');
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+  const msgIdRef = useRef(1);
+  const thinkTimeoutRef = useRef<number | null>(null);
+  const typeIntervalRef = useRef<number | null>(null);
 
-  React.useEffect(() => {
+  const clearBotTimers = () => {
+    if (thinkTimeoutRef.current !== null) {
+      window.clearTimeout(thinkTimeoutRef.current);
+      thinkTimeoutRef.current = null;
+    }
+    if (typeIntervalRef.current !== null) {
+      window.clearInterval(typeIntervalRef.current);
+      typeIntervalRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearBotTimers();
+  }, []);
+
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [chatLog, botPhase]);
+
+  useEffect(() => {
     if (preselectedPillar && !selected.includes(preselectedPillar)) {
       setSelected((prev) => [...prev, preselectedPillar]);
     }
@@ -79,6 +109,8 @@ export const ProjectConfigurator: React.FC<ProjectConfiguratorProps> = ({
 
   const handleSimulatedPrompt = (prompt: string) => {
     soundEngine.playHoverTick(780);
+    clearBotTimers();
+
     let reply = '';
     if (prompt.includes('site')) {
       reply =
@@ -91,11 +123,45 @@ export const ProjectConfigurator: React.FC<ProjectConfiguratorProps> = ({
         'Sim! Realizamos manutenção preventiva e corretiva de computadores e notebooks: limpeza técnica profunda, troca de pasta térmica de alta condutividade, upgrades SSD/RAM e otimização de sistema.';
     }
 
+    const userMsgId = msgIdRef.current++;
+    const botMsgId = msgIdRef.current++;
+
     setChatLog((prev) => [
-      ...prev.slice(-3),
-      { role: 'user', text: prompt },
-      { role: 'bot', text: reply },
+      ...prev.filter((m) => !m.isStreaming).slice(-4),
+      { id: userMsgId, role: 'user', text: prompt },
     ]);
+    setBotPhase('thinking');
+
+    // Phase 1: "Pensando / Digitando..." indicator (~850ms)
+    thinkTimeoutRef.current = window.setTimeout(() => {
+      thinkTimeoutRef.current = null;
+      setBotPhase('typing');
+      setChatLog((prev) => [
+        ...prev,
+        { id: botMsgId, role: 'bot', text: '', isStreaming: true },
+      ]);
+
+      // Phase 2: Letter-by-letter typewriter streaming (~18ms per character)
+      let charIndex = 0;
+      typeIntervalRef.current = window.setInterval(() => {
+        charIndex += 1;
+        const nextSlice = reply.slice(0, charIndex);
+        const finished = charIndex >= reply.length;
+
+        setChatLog((prev) =>
+          prev.map((m) =>
+            m.id === botMsgId
+              ? { ...m, text: nextSlice, isStreaming: !finished }
+              : m
+          )
+        );
+
+        if (finished) {
+          clearBotTimers();
+          setBotPhase('idle');
+        }
+      }, 18);
+    }, 850);
   };
 
   const buildBriefingMessage = () => {
@@ -251,16 +317,31 @@ export const ProjectConfigurator: React.FC<ProjectConfiguratorProps> = ({
               <Sparkles className="h-3.5 w-3.5" />
               DEMO // AGENTE TRITECH IA
             </span>
-            <span className="inline-flex items-center gap-1.5 text-[10px] text-[#D8F29D]">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#D8F29D] animate-pulse" />
-              ONLINE
+            <span
+              className={`inline-flex items-center gap-1.5 text-[10px] ${
+                botPhase === 'idle' ? 'text-[#D8F29D]' : 'text-[#5EEAD4]'
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full animate-pulse ${
+                  botPhase === 'idle' ? 'bg-[#D8F29D]' : 'bg-[#5EEAD4]'
+                }`}
+              />
+              {botPhase === 'thinking'
+                ? 'PENSANDO...'
+                : botPhase === 'typing'
+                  ? 'DIGITANDO...'
+                  : 'ONLINE'}
             </span>
           </div>
 
-          <div className="mt-4 flex h-56 flex-col gap-2.5 overflow-y-auto rounded-xl border border-white/10 bg-black/50 p-3.5">
-            {chatLog.map((msg, i) => (
+          <div
+            ref={chatScrollRef}
+            className="mt-4 flex h-56 flex-col gap-2.5 overflow-y-auto rounded-xl border border-white/10 bg-black/50 p-3.5 scroll-smooth"
+          >
+            {chatLog.map((msg) => (
               <div
-                key={i}
+                key={msg.id}
                 className={`max-w-[90%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed ${
                   msg.role === 'user'
                     ? 'ml-auto bg-[#D8F29D] font-medium text-[#050706]'
@@ -268,8 +349,36 @@ export const ProjectConfigurator: React.FC<ProjectConfiguratorProps> = ({
                 }`}
               >
                 {msg.text}
+                {msg.isStreaming ? (
+                  <span
+                    aria-hidden="true"
+                    className="terminal-cursor ml-0.5 inline-block h-3.5 w-1.5 align-middle bg-[#D8F29D]"
+                  />
+                ) : null}
               </div>
             ))}
+
+            {botPhase === 'thinking' ? (
+              <div className="inline-flex w-fit items-center gap-2 rounded-xl border border-[#5EEAD4]/25 bg-white/[0.05] px-3.5 py-2.5 text-xs text-[#5EEAD4]">
+                <span className="font-mono-tech text-[10px] tracking-[0.14em] uppercase">
+                  Digitando
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-[#D8F29D] animate-bounce"
+                    style={{ animationDelay: '0ms' }}
+                  />
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-[#D8F29D] animate-bounce"
+                    style={{ animationDelay: '150ms' }}
+                  />
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-[#D8F29D] animate-bounce"
+                    style={{ animationDelay: '300ms' }}
+                  />
+                </span>
+              </div>
+            ) : null}
           </div>
         </div>
 
